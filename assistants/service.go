@@ -611,6 +611,15 @@ func (s *Service) CleanupRuns(ctx context.Context, options CleanupRunsOptions) (
 	return s.repo.CleanupRuns(ctx, options)
 }
 
+// FindOpenRuns returns unfinished assistant runs, optionally filtered by scope
+// and actor. Empty filter values include all scopes or actors respectively.
+func (s *Service) FindOpenRuns(ctx context.Context, scopeKey, actorKey string) ([]ChainRecord, error) {
+	if s == nil || s.repo == nil {
+		return nil, errors.New("assistant repository is not configured")
+	}
+	return s.repo.FindOpenRuns(ctx, scopeKey, actorKey)
+}
+
 // Subscribe liefert serverseitig fortgeschriebene Assistant-Chains.
 func (s *Service) Subscribe() (chan ChainEvent, func()) {
 	if s == nil {
