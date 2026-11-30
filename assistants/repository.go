@@ -154,6 +154,37 @@ func (r *Repository) FindRecordsByKey(ctx context.Context, key StateKey) ([]Chai
 	return records, err
 }
 
+// FindOpenRuns returns unfinished, non-discarded runs. A non-empty scopeKey
+// or actorKey narrows the results; empty values leave that dimension unfiltered.
+// Legacy records are checked for completedAt in their persisted state.
+func (r *Repository) FindOpenRuns(ctx context.Context, scopeKey, actorKey string) ([]ChainRecord, error) {
+	var records []ChainRecord
+	query := r.db.WithContext(ctx).
+		Where("(status IS NULL OR status = '' OR status NOT IN ?)", []string{string(RunStatusCompleted), string(RunStatusDiscarded)})
+	if scopeKey = strings.TrimSpace(scopeKey); scopeKey != "" {
+		query = query.Where("scope_key = ?", scopeKey)
+	}
+	if actorKey = strings.TrimSpace(actorKey); actorKey != "" {
+		query = query.Where("actor_key = ?", actorKey)
+	}
+	if err := query.Order("created_at desc, id desc").Find(&records).Error; err != nil {
+		return nil, err
+	}
+	open := records[:0]
+	for _, record := range records {
+		var state struct {
+			CompletedAt *time.Time `json:"completedAt"`
+		}
+		if err := json.Unmarshal([]byte(record.StateJSON), &state); err != nil {
+			return nil, err
+		}
+		if state.CompletedAt == nil {
+			open = append(open, record)
+		}
+	}
+	return open, nil
+}
+
 // FindOpenRun returns the newest unfinished, non-discarded run for an assistant version and actor/scope.
 // A completedAt value in the persisted state is honored for records written before run statuses existed.
 func (r *Repository) FindOpenRun(ctx context.Context, name string, version int, key StateKey) (ChainRecord, error) {
